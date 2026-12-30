@@ -823,6 +823,16 @@ const sst=(a,b,x)=>{const t=x<=a?0:x>=b?1:(x-a)/(b-a);return t*t*(3-2*t);};
 /** Cel bands: a luminance (0–1) pulled to five flat tones with soft, anti-aliased steps between them. */
 const celBand=l=>.1+.2*sst(.17,.21,l)+.2*sst(.36,.4,l)+.22*sst(.56,.6,l)+.16*sst(.76,.8,l);
 const INK=[43,33,24];                              // #2b2118: the sepia-umber ink every outline is drawn in
+/** Fill D with each pixel's distance (×3, chamfer 3-4) to the nearest one where S is 1. */
+function chamfer(S,D,w,h){
+ for(let i=0;i<w*h;i++)D[i]=S[i]?0:60000;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;let v=D[i];if(!v)continue;
+  if(x>0&&D[i-1]+3<v)v=D[i-1]+3;
+  if(y>0){const j=i-w;if(D[j]+3<v)v=D[j]+3;if(x>0&&D[j-1]+4<v)v=D[j-1]+4;if(x<w-1&&D[j+1]+4<v)v=D[j+1]+4;}D[i]=v;}
+ for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){const i=y*w+x;let v=D[i];if(!v)continue;
+  if(x<w-1&&D[i+1]+3<v)v=D[i+1]+3;
+  if(y<h-1){const j=i+w;if(D[j]+3<v)v=D[j]+3;if(x<w-1&&D[j+1]+4<v)v=D[j+1]+4;if(x>0&&D[j-1]+4<v)v=D[j-1]+4;}D[i]=v;}
+ return D;}
 /**
  * The hand-painted anime finish every sprite gets once, when it is painted: livelier colour; gradients flattened toward
  * cel bands; shadows leaning cool periwinkle and lights warm cream; a warm rim where the north-west light catches an
@@ -848,13 +858,7 @@ function inkCel(c,o={}){
    d[p]=r;d[p+1]=gg;d[p+2]=b;}
   L[i]=(.299*d[p]+.587*d[p+1]+.114*d[p+2])/255;}
  // distance from the silhouette (×3, chamfer 3-4) for the outline
- for(let i=0;i<n;i++)D[i]=S[i]?0:60000;
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;let v=D[i];if(!v)continue;
-  if(x>0&&D[i-1]+3<v)v=D[i-1]+3;
-  if(y>0){const j=i-w;if(D[j]+3<v)v=D[j]+3;if(x>0&&D[j-1]+4<v)v=D[j-1]+4;if(x<w-1&&D[j+1]+4<v)v=D[j+1]+4;}D[i]=v;}
- for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){const i=y*w+x;let v=D[i];if(!v)continue;
-  if(x<w-1&&D[i+1]+3<v)v=D[i+1]+3;
-  if(y<h-1){const j=i+w;if(D[j]+3<v)v=D[j]+3;if(x<w-1&&D[j+1]+4<v)v=D[j+1]+4;if(x>0&&D[j-1]+4<v)v=D[j-1]+4;}D[i]=v;}
+ chamfer(S,D,w,h);
  const out=new Uint8ClampedArray(d),R0=lw*3+2;    // full ink out to lw pixels, then a pixel of fade
  const so=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&S[y*w+x]===1;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,p=i*4;
@@ -1329,6 +1333,9 @@ const SETTINGS_FIELDS=[
  {path:'gameplay.showMission',label:'Show the mission tracker',type:'bool',def:true},
  {path:'display.theme',section:'Display',label:'Interface theme',type:'enum',def:'classic',options:[['classic','Gold and ember'],['storybook','Storybook meadow'],['midnight','Midnight'],['contrast','High contrast']]},
   {path:'display.atmosphere',label:'Living world: wind in the grass and trees, drifting petals, lapping waves, sunbeams, clouds, birds and butterflies',type:'bool',def:true},
+ {path:'display.quality',label:'Graphics quality',type:'enum',def:'high',options:[['low','Low (plain canvas)'],['medium','Medium'],['high','High']]},
+ {path:'display.sky',label:'Time of day',type:'enum',def:'cycle',options:[['cycle','Slowly passing day'],['dawn','Golden dawn'],['noon','High noon'],['dusk','Amber dusk']]},
+ {path:'display.grade',label:'Colour grading (Medium and High quality)',type:'enum',def:'storybook',options:[['storybook','Storybook'],['golden','Golden hour'],['crisp','Crisp tactical'],['contrast','High contrast']]},
  {path:'display.autoScale',label:'Fit the interface to this screen automatically',type:'bool',def:true},
  {path:'display.uiScale',label:'UI scale',type:'range',min:.8,max:1.4,step:.05,def:1,fmt:pct},
  {path:'controls.scrollSpeed',section:'Controls',label:'Camera scroll speed',type:'range',min:200,max:1200,step:20,def:CONFIG.CAM_SPEED_DEFAULT,fmt:v=>String(v)},
@@ -2617,7 +2624,7 @@ function shipFrame(key,p,dir,anim,f){
 /** Draw frame f of a sprite's animation at world (x, y) (the ship's waterline centre), heading a. */
 function drawSpriteFrame(key,p,a,anim,f,x,y){
  const S=SPRITES[key],fr=shipFrame(key,p,dirOf(a,S.directions),anim,f),[ax,ay]=spriteAnchor(S);
- ctx.drawImage(fr,x-ax,y-ay,S.frameWidth,S.frameHeight);}
+ ctx.drawImage(lit(fr,false,true),x-ax,y-ay,S.frameWidth,S.frameHeight);}
 /** Load the sheets the SPRITES name (frames are drawn from the model until one arrives). */
 function loadSheets(){for(const S of Object.values(SPRITES))if(S.sheet&&!S.img){S.img=new Image();S.img.onload=()=>shipFrames.clear();S.img.src=S.sheet;}}
 /** Build every unit's frames per team (paintUnit); a unit with a `sprite` (the warships) takes its icon from its idle frame, cropped. USPR keeps the idle pose. */
@@ -3487,6 +3494,10 @@ const GROUND=Object.freeze([
  [[214,224,240],[252,252,255]],[[72,64,72],[120,108,112]],[[66,34,22],[96,52,32]],[[32,96,56],[82,146,70]],
  [[146,166,128],[200,212,174]],[[152,124,90],[192,166,124]],[[42,96,62],[98,144,74]],[[70,108,82],[124,154,106]]]);
 const GROUND_H=Object.freeze([.25,.22,.16,.4,.62,.3,-.25,-.08,.34,.3,.18,.28,.3,.3,.3,.08]);
+/** Per terrain type: how rough its surface is (0 a mirror, 1 chalk), and its relief: 0 none, 1 blades, 2 ripples, 3 strata, 4 drifts, 5 cobbles. */
+const ROUGH=Object.freeze([.86,.92,.78,.8,.88,.74,.2,.3,.5,.9,.6,.8,.84,.78,.9,.42]);
+const RELIEF=Object.freeze([1,1,2,3,1,3,0,0,4,1,0,1,1,5,1,1]);
+let groundMaps=null;                             // the ground's material maps at the colour field's size (renderTerrain), RGBA bytes: a = normal x, normal y, roughness, ambient occlusion; b = painted light, wetness, depth, lava
 const GRASSY=new Set([TT.GRASS,TT.HILL,TT.FOREST,TT.JUNGLE,TT.TUNDRA]);
 /**
  * Paint the ground from the terrain grid at TPX pixels a tile. The colour field is worked out at half that resolution
@@ -3514,6 +3525,18 @@ function renderTerrain(){
  const gH=lattice(4,(x,y)=>N.fbm(x*.0045,y*.0045,4)),gM=lattice(4,(x,y)=>N.fbm(x*.003+51,y*.003+29,3)),gP=lattice(4,(x,y)=>N.fbm(x*.0085+40,y*.0085+9,2));
  const gU=lattice(4,(x,y)=>(N.fbm(x*.011+113,y*.011+7,2)-.5)*1.3),gV=lattice(4,(x,y)=>(N.fbm(x*.011+5,y*.011+131,2)-.5)*1.3);
  const gE=lattice(2,(x,y)=>N.fbm(x*.021+7,y*.021+3,2)),gR=lattice(2,(x,y)=>1-Math.abs(2*N.fbm(x*.016+71,y*.016+19,3)-1));   // fine edge noise; ridges for the rock
+ // the generated heights (where the map has them), smoothed by a B-spline so the light shows slopes and not tile facets
+ const Z=state.map&&state.map.relief,gZ=Z&&lattice(4,(x,y)=>{const u=x/TILE-.5,v=y/TILE-.5,i=Math.floor(u),j=Math.floor(v),f=u-i,q=v-j;
+  const bs=t=>[(1-t)*(1-t)*(1-t)/6,(3*t*t*t-6*t*t+4)/6,(-3*t*t*t+3*t*t+3*t+1)/6,t*t*t/6],A=bs(f),Q=bs(q);let s=0;
+  for(let b=0;b<4;b++)for(let a=0;a<4;a++)s+=Z[clamp(j+b-1,0,n-1)*n+clamp(i+a-1,0,n-1)]*A[a]*Q[b];return s*n/64;});
+ /** The fine relief of a surface at world point (x, y), pixel p: hn, rise the smooth fields there. */
+ const grain=(kind,x,y,hn,rise)=>{switch(kind){
+  case 1:return GR[(x/wpp&255)|((y/wpp>>1)&255)<<8]*.02;                                  // grass blades: grain drawn out down the page
+  case 2:return Math.sin(x*.12+y*.36+hn*26)*.014;                                         // wind ripples
+  case 3:{const s=(rise*7+hn*5+9)%1;return(s<.7?s/.7:(1-s)/.3)*.016+GR[(x/wpp&255)|(y/wpp&255)<<8]*.012;}   // strata: long treads, short risers
+  case 4:return Math.sin(x*.05+y*.09+hn*18)*.026;                                         // drifts
+  case 5:return Math.max(0,Math.sin(x*.62+hn*9)*Math.sin(y*.74+(x*.099|0)))*.02;          // cobbles
+  }return 0;};
  const smp=(G,C,F,x,y)=>{const W=G.W,u=F[x],v=F[y],a=C[y]*W+C[x];return(G[a]*(1-u)+G[a+1]*u)*(1-v)+(G[a+W]*(1-u)+G[a+W+1]*u)*v;};
  const tix=i=>i<0?0:i>=n?n-1:i;
  // a tile field at fractional tile coords (u, v), tile centres at .5 (for the details)
@@ -3536,18 +3559,27 @@ function renderTerrain(){
     mt=mtC[i00]*w00+mtC[i10]*w10+mtC[i01]*w01+mtC[i11]*w11;
     const wet=wetC[i00]*w00+wetC[i10]*w10+wetC[i01]*w01+wetC[i11]*w11;if(wet>.45)h-=(wet-.45)*.6;
     if(mt>0){const r2=R2+C2[x],u=F2[x];h+=mt*(.9+((gR[r2]*(1-u)+gR[r2+1]*u)*(1-v2)+(gR[r2+W2]*(1-u)+gR[r2+W2+1]*u)*v2-.5)*1.25);}}
-   Hh[p]=h+(hn-.5)*(.32+mt*.6);}}
+   const rise=Z?(gZ[q]*a00+gZ[q1]*a10+gZ[q2]*a01+gZ[q3]*a11)*(.62+mt*.3):0;   // open ground rolls gently: only rock looks too steep to walk
+   const gx=(x+.5)*wpp,gy=(y+.5)*wpp,hr=h+rise,k0=mt>.5?3:RELIEF[T[g0+ga]],k1=mt>.5?3:RELIEF[T[g0+gb]],k2=mt>.5?3:RELIEF[T[g1+ga]],k3=mt>.5?3:RELIEF[T[g1+gb]];
+   if(k0===k1&&k0===k2&&k0===k3)h+=grain(k0,gx,gy,hn,hr);
+   else h+=(grain(k0,gx,gy,hn,hr)*(1-fu)+grain(k1,gx,gy,hn,hr)*fu)*(1-fv)+(grain(k2,gx,gy,hn,hr)*(1-fu)+grain(k3,gx,gy,hn,hr)*fu)*fv;
+   Hh[p]=h+rise+(hn-.5)*(.32+mt*.6);}}
  // pass 2: colour, lit from the north-west (shade leaning cool periwinkle, sunlit slopes warm)
  const base=cv(B,B),bg=base.getContext('2d'),img=bg.createImageData(B,B),d=img.data;
  // the foam that laps in: two bands off the coast (near and farther out), each in two phase groups so the waves do not
  // all arrive at once; at half the base resolution (they are soft)
  const SHW=B>>1,anyWet=wetT.some(v=>v>0),SHD=anyWet?[0,1,2,3].map(()=>bg.createImageData(SHW,SHW)):null;
+ const mA=new Uint8Array(NB*4),mB=new Uint8Array(NB*4),r1=Math.max(1,Math.round(6/wpp)),r2=r1*3;   // the reach of the occlusion, near and wide
  const LX=-.52,LY=-.58,LZ=.63,HS=34/(2*wpp),DR=184,DG=146,DB=88;
  for(let y=0,p=0;y<B;y++){const R4=C4[y]*W4,v4=F4[y],v0=(y+.5)/k-.5;
  for(let x=0;x<B;x++,p++){
   const xl=x>0?p-1:p,xr=x<B-1?p+1:p,yu=y>0?p-B:p,yd=y<B-1?p+B:p;
   const gx=(Hh[xr]-Hh[xl])*HS,gy=(Hh[yd]-Hh[yu])*HS,il=1/Math.sqrt(gx*gx+gy*gy+1);
-  const dl=(-gx*LX-gy*LY+LZ)*il,L=.64+.52*(dl>0?dl:0);
+  const dl=(-gx*LX-gy*LY+LZ)*il;
+  // cavities: ground lying lower than what is round it gets less of the sky
+  const ya=y>=r1?p-r1*B:p,yb=y<B-r1?p+r1*B:p,xa=x>=r1?p-r1:p,xb=x<B-r1?p+r1:p,yc=y>=r2?p-r2*B:p,yd2=y<B-r2?p+r2*B:p,xc=x>=r2?p-r2:p,xd=x<B-r2?p+r2:p;
+  const cav=(Hh[ya]+Hh[yb]+Hh[xa]+Hh[xb])*.25*1.6+(Hh[yc]+Hh[yd2]+Hh[xc]+Hh[xd])*.25-Hh[p]*2.6,ao=cav<=0?1:Math.max(.45,1-cav*1.1);
+  const L=(.64+.52*(dl>0?dl:0))*(.72+.28*ao);let rough=0,wetM=0,depM=0,lavM=0;
   const q=R4+C4[x],u4=F4[x],a00=(1-u4)*(1-v4),a10=u4*(1-v4),a01=(1-u4)*v4,a11=u4*v4,q1=q+1,q2=q+W4,q3=q2+1;   // the smooth lattices share one set of weights
   const hn=gH[q]*a00+gH[q1]*a10+gH[q2]*a01+gH[q3]*a11,mn=gM[q]*a00+gM[q1]*a10+gM[q2]*a01+gM[q3]*a11;
   const wu=gU[q]*a00+gU[q1]*a10+gU[q2]*a01+gU[q3]*a11,wv=gV[q]*a00+gV[q1]*a10+gV[q2]*a01+gV[q3]*a11,gn=GR[(x&255)|(y&255)<<8];
@@ -3560,7 +3592,7 @@ function renderTerrain(){
   for(let c=0;c<4;c++){const t=T[(c<2?g0:g1)+(c&1?gb:ga)],w=(c&1?fu:1-fu)*(c<2?1-fv:fv);if(w<=0)continue;
    const o=t*6;let cr=PAL[o]+PAL[o+3]*m,cg=PAL[o+1]+PAL[o+4]*m,cb=PAL[o+2]+PAL[o+5]*m;
    if(patch>0&&grassy[t]){cr+=(DR-cr)*patch;cg+=(DG-cg)*patch;cb+=(DB-cb)*patch;}
-   r+=cr*w;g+=cg*w;b+=cb*w;}
+   r+=cr*w;g+=cg*w;b+=cb*w;rough+=ROUGH[t]*w;}
   const sh=L*(1+gn*.018);r*=sh;g*=sh;b*=sh;
   {const cs=sh<1?(1-sh)/.36:0,ws=sh>1?(sh-1)/.16:0;r+=10*ws-14*cs;g+=5*ws-3*cs;b+=22*cs-8*ws;}   // shade leans cool periwinkle, sunlit slopes warm
   // water, rock and lava: outlines warped a little and roughened by fine noise
@@ -3587,15 +3619,15 @@ function renderTerrain(){
     if(le>.4&&le<=.5){const f=(le-.4)/.1;r=r*(1-f)+34*f;g=g*(1-f)+22*f;b=b*(1-f)+18*f;}   // scorched rim
     const c=aa(le,.5);
     if(c>0){const v=Math.abs(hn-.5)*2+Math.abs(en-.5),hot=1-clamp(v*2.2,0,1);
-     r+=(120+135*hot-r)*c;g+=(30+140*hot*hot-g)*c;b+=(12+40*hot*hot*hot-b)*c;}}
+     r+=(120+135*hot-r)*c;g+=(30+140*hot*hot-g)*c;b+=(12+40*hot*hot*hot-b)*c;lavM=c*(.35+.65*hot);}}
    // water: coasts follow the wet share of the tiles; depth darkens away from the shore
    const wtF=wetC[i00]*w00+wetC[i10]*w10+wetC[i01]*w01+wetC[i11]*w11;
-   if(wtF>0){const we=wtF+(en-.5)*.36;
+   if(wtF>0){const we=wtF+(en-.5)*.36;wetM=we;if(we>.38)rough=Math.min(rough,.34);   // wet sand shines
     if(we>.4&&we<=.5){const f=(we-.4)/.1*.75;r=r*(1-f)+170*L*f;g=g*(1-f)+146*L*f;b=b*(1-f)+104*L*f;}   // wet sand
     const c=aa(we,.5);
     if(c>0){const dpF=deepC[i00]*w00+deepC[i10]*w10+deepC[i01]*w01+deepC[i11]*w11;
      const dep=clamp(dpF*1.15+(hn-.5)*.5-.1,0,1)*clamp((we-.5)*3.2,0,1),sp=gn>.498?36:0;
-     const d2=dep*dep*(3-2*dep);   // turquoise shallows into deep cobalt
+     depM=dep;const d2=dep*dep*(3-2*dep);   // turquoise shallows into deep cobalt
      let cr=76+(26-76)*d2+gn*3+sp,cg=190+(78-190)*d2+gn*4+sp,cb=192+(156-192)*d2+gn*4+sp;
      if(we<.54){const f=clamp(1-(we-.5)/.04,0,1);const ff=(f>.45?1:f/.45)*.88;cr+=(246-cr)*ff;cg+=(252-cg)*ff;cb+=(248-cb)*ff;}   // the foam line, crisp
      if(SHD){const a1=1-Math.abs(we-.59)/.058,a2=1-Math.abs(we-.705)/.07;   // the lapping bands (each pixel of the half-size image takes the most of its four)
@@ -3603,7 +3635,9 @@ function renderTerrain(){
        if(a1>0){const D=SHD[gi].data,v=Math.min(1,a1*1.6)*235;D[o2]=250;D[o2+1]=254;D[o2+2]=252;if(v>D[o2+3])D[o2+3]=v;}
        if(a2>0){const D=SHD[gi+1].data,v=Math.min(1,a2*1.5)*175;D[o2]=250;D[o2+1]=254;D[o2+2]=252;if(v>D[o2+3])D[o2+3]=v;}}}
      r+=(cr-r)*c;g+=(cg-g)*c;b+=(cb-b)*c;}}}
-  const o=p<<2;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255;}}
+  const o=p<<2;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255;
+  mA[o]=127.5-gx*il*127.5;mA[o+1]=127.5-gy*il*127.5;mA[o+2]=rough*255;mA[o+3]=ao*255;mB[o]=L*200;mB[o+1]=clamp(wetM,0,1)*255;mB[o+2]=depM*255;mB[o+3]=lavM*255;}}
+ groundMaps={a:mA,b:mB,n:B};
  bg.putImageData(img,0,0);
  shoreFoam=SHD?{c:SHD.map(im=>{const c=cv(SHW,SHW);c.getContext('2d').putImageData(im,0,0);return c;}),k:SHW/(n*TILE)}:null;
  meadow=new Uint8Array(n2);for(let i=0;i<n2;i++)meadow[i]=grassy[T[i]]&&!spec[i]?T[i]+1:0;   // open grass, by its type (+1)
@@ -3697,14 +3731,15 @@ const LANDMARKS=Object.freeze({
  sacredforest:{name:'Sacred Forest',desc:'ancient trees with extra wood.'},
  goldvalley:{name:'Gold Valley',desc:'a hill-ringed valley rich in gold.'},
  oasis:{name:'Oasis',desc:'fresh water, palms and dates.'}});
-const GEN_VERSION=2;                              // bump when generateWorld changes, so a save says which generator made its map
+const GEN_VERSION=3;                              // bump when generateWorld changes, so a save says which generator made its map
 /**
  * Map types. By elevation, `water` takes the lowest share of the map, `mountain` the highest and `hill` the next; the
  * rest is `ground`. Of the ground, `forest` takes the wettest share, `sand` the driest, then `snow`, `rock` and `marsh`.
  * shape: 'islands' | 'archipelago' | 'continent' | 'canyon'; ridged: mountain ridges; rivers: per 64 tiles of width;
  * lava: lava flows and pools; oasis: share turned into oases; biomes: bands of snow, grass and sand by climate;
  * trees: chance of a stray tree on open ground; res: resource multipliers; marks: the landmarks it may hold;
- * naval: the homelands are left apart, joined only by sea (each gets room for a Dock); fish shoals come with any sea.
+ * naval: the homelands are left apart, joined only by sea (each gets room for a Dock); fish shoals come with any sea;
+ * scree: loose rock slides off its slopes (thermal weathering), leaving cliffs over long scree.
  * A new type is one more entry here.
  */
 const MAP_TYPES=Object.freeze({
@@ -3713,14 +3748,14 @@ const MAP_TYPES=Object.freeze({
  forest:{name:'Forest',desc:'Dense woods (25%) and little open ground: short sight lines, ambushes and choke points. Good for archers.',water:.05,forest:.25,trees:.02,res:{wood:1.4},marks:['sacredforest','ruins','stonecircle']},
  desert:{name:'Desert',desc:'Wide sands (75%) with rocky outcrops (15%) and oases (10%): little wood, plenty of gold.',ground:TT.SAND,mountain:.03,rock:.12,oasis:.1,res:{gold:1.6,wood:.5,food:.8},marks:['ruins','goldvalley','lostcastle']},
  island:{name:'Island',desc:'Each side holds an island in open water (60%); two fords are the only ways across.',shape:'islands',water:.6,hill:.05,forest:.12,marks:['ruins','stonecircle']},
- mountain:{name:'Mountain',desc:'High ranges (40%) cut by narrow passes, hills (40%) and valleys. Rich in stone; made for walls and siege.',ridged:true,mountain:.45,hill:.42,forest:.06,res:{stone:1.8,gold:1.1},marks:['fortress','goldvalley']},
- highlands:{name:'Highlands',desc:'Rolling hills and craggy peaks over cold glens and lochs.',hill:.45,mountain:.1,water:.04,forest:.12,rivers:1,res:{stone:1.3},marks:['fortress','stonecircle','ruins']},
+ mountain:{name:'Mountain',desc:'High ranges (40%) cut by narrow passes, hills (40%) and valleys. Rich in stone; made for walls and siege.',ridged:true,scree:true,mountain:.45,hill:.42,forest:.06,res:{stone:1.8,gold:1.1},marks:['fortress','goldvalley']},
+ highlands:{name:'Highlands',desc:'Rolling hills and craggy peaks over cold glens and lochs.',scree:true,hill:.45,mountain:.1,water:.04,forest:.12,rivers:1,res:{stone:1.3},marks:['fortress','stonecircle','ruins']},
  badlands:{name:'Badlands',desc:'Red rock, dry washes and mesas: barren ground, rich veins.',ground:TT.ROCK,sand:.25,mountain:.14,hill:.08,forest:.02,trees:.004,res:{gold:1.3,wood:.5},marks:['ruins','lostcastle','goldvalley']},
  riverlands:{name:'Riverlands',desc:'Many rivers wind to the sea through marsh and meadow; their fords are the crossings.',rivers:5,water:.05,marsh:.06,forest:.15,trees:.01,res:{food:1.3},marks:['ruins','sacredforest','stonecircle']},
  archipelago:{name:'Archipelago',desc:'A scatter of islands in a wide sea. No ford joins the homelands: build a Dock and Transport Ships to cross, and fish the shallows.',shape:'archipelago',naval:true,water:.64,forest:.15,marks:['ruins','stonecircle']},
- canyon:{name:'Canyon',desc:'Sheer rock walls and winding canyon floors: every route is a choke point.',shape:'canyon',ground:TT.ROCK,mountain:.55,sand:.2,res:{gold:1.2,stone:1.4},marks:['fortress','goldvalley']},
+ canyon:{name:'Canyon',desc:'Sheer rock walls and winding canyon floors: every route is a choke point.',shape:'canyon',scree:true,ground:TT.ROCK,mountain:.55,sand:.2,res:{gold:1.2,stone:1.4},marks:['fortress','goldvalley']},
  tundra:{name:'Frozen Tundra',desc:'Snowfields and frozen moor with pine woods and cold lakes.',ground:TT.TUNDRA,snow:.35,water:.05,mountain:.06,hill:.06,forest:.12,res:{food:.9},marks:['stonecircle','ruins']},
- volcanic:{name:'Volcanic',desc:'Ash plains, black peaks and rivers of lava: little wood, rich stone and gold.',ground:TT.ASH,lava:true,mountain:.14,rock:.2,hill:.06,forest:.03,res:{stone:1.5,gold:1.3,wood:.6},marks:['ruins','fortress']},
+ volcanic:{name:'Volcanic',desc:'Ash plains, black peaks and rivers of lava: little wood, rich stone and gold.',ground:TT.ASH,lava:true,scree:true,mountain:.14,rock:.2,hill:.06,forest:.03,res:{stone:1.5,gold:1.3,wood:.6},marks:['ruins','fortress']},
  oasis:{name:'Oasis',desc:'Deep desert where life gathers round many green oases.',ground:TT.SAND,oasis:.18,rock:.08,hill:.03,res:{gold:1.4,wood:.6},marks:['goldvalley','lostcastle']},
  jungle:{name:'Jungle',desc:'Steaming rainforest (40%), swamps and rivers: wood everywhere, little open ground.',ground:TT.JUNGLE,forest:.38,marsh:.08,water:.05,rivers:2,trees:.02,res:{wood:1.5,food:1.2},marks:['sacredforest','lostcastle','ruins']},
  continental:{name:'Continental',desc:'One great landmass ringed by sea, with a mountain spine and rivers.',shape:'continent',water:.3,mountain:.05,hill:.08,forest:.15,rivers:1,marks:['ruins','stonecircle','goldvalley']},
@@ -3749,11 +3784,34 @@ function makeNoise(seed){
   return a+(b-a)*sx+(c-a)*sy+(a-b-c+d)*sx*sy;};
  return(x,y,scale,oct)=>{let s=0,amp=1,tot=0,f=1/scale;for(let o=0;o<oct;o++){s+=v(x*f+o*17.31,y*f+o*31.79)*amp;tot+=amp;amp*=.5;f*=2;}return s/tot;};
 }
+/**
+ * Weather an N×N elevation grid in place. Rain first: droplets run downhill, cutting where they speed up and dropping
+ * their silt where they slow, which carves branching valleys and spreads fans at their feet. Then rock: whatever stands
+ * steeper than the talus slope slides to its lowest neighbour; hard high ground (over .6) holds a far steeper face, so
+ * `scree` maps keep cliffs over long screes. Its own dice (seed), and only + - * / and Math.sqrt, so every browser agrees.
+ */
+function erode(E,N,seed,scree){
+ const R=mulberry(seed),M=N-1.001,k=64/N;
+ for(let n=N*N*.9|0;n>0;n--){let x=R()*M,y=R()*M,dx=0,dy=0,v=1,water=1,silt=0;
+  for(let s=0;s<28;s++){const X=x|0,Y=y|0,i=Y*N+X,u=x-X,w=y-Y,a=E[i],b=E[i+1],c=E[i+N],d=E[i+N+1],h=(a*(1-u)+b*u)*(1-w)+(c*(1-u)+d*u)*w;
+   dx=dx*.12-((b-a)*(1-w)+(d-c)*w)*.88;dy=dy*.12-((c-a)*(1-u)+(d-b)*u)*.88;
+   const l=Math.sqrt(dx*dx+dy*dy);if(l<1e-7)break;dx/=l;dy/=l;x+=dx;y+=dy;if(x<0||y<0||x>=M||y>=M)break;
+   const X2=x|0,Y2=y|0,j=Y2*N+X2,p=x-X2,q=y-Y2,fall=h-((E[j]*(1-p)+E[j+1]*p)*(1-q)+(E[j+N]*(1-p)+E[j+N+1]*p)*q);
+   const room=Math.max(fall,.0015)*v*water*5;     // the silt this much running water can carry
+   const m=fall<0?-Math.min(silt,-fall):silt>room?(room-silt)*.25:Math.min((room-silt)*.22,fall*.5);   // + cuts the bed, − builds it
+   silt+=m;E[i]-=m*(1-u)*(1-w);E[i+1]-=m*u*(1-w);E[i+N]-=m*(1-u)*w;E[i+N+1]-=m*u*w;
+   v=Math.sqrt(Math.max(.01,v*v+fall*6));water*=.965;}}
+ const talus=(scree?.022:.05)*k;
+ for(let pass=scree?10:3;pass>0;pass--)for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){const i=y*N+x;let j=i-1;
+  if(E[i+1]<E[j])j=i+1;if(E[i-N]<E[j])j=i-N;if(E[i+N]<E[j])j=i+N;
+  const over=E[i]-E[j]-(scree&&E[i]>.6?talus*3:talus);if(over>0){E[i]-=over*.3;E[j]+=over*.3;}}
+}
 const CIRCLE8=[[1,0],[.7071,.7071],[0,1],[-.7071,.7071],[-1,0],[-.7071,-.7071],[0,-1],[.7071,-.7071]];
 /**
  * Build a world description from map settings (seed, layout, size, density): terrain tiles, resources, the two towns'
  * positions and landmarks. Pure: the same settings always give the same world, and nothing in the game changes.
- * Steps: towns opposite each other across the centre; elevation, moisture and climate noise shaped by the layout;
+ * Steps: towns opposite each other across the centre; elevation, moisture and climate noise shaped by the layout, the
+ * elevation then weathered by rain and rockfall (erode) and kept as W.relief for the painted ground;
  * water, mountains and hills by elevation share; forest, sand, snow, rock and marsh; canyons; rivers running downhill
  * (fords every few tiles, lakes where a basin traps them); oases; cleared, buildable ground and an identical starting kit
  * at each town; a guaranteed way between the towns (fords, passes); landmarks on contested ground; the rest of the
@@ -3799,6 +3857,7 @@ function generateWorld(opts){
   if(blobs.length){let b=0;for(const s of blobs)b=Math.max(b,1-gd(x,y,s.x,s.y)/s.r);e=e*.35+b*.9;}
   else if(L.shape==='continent')e=e*.55+(1-gd(x,y,c,c)/(N*.55))*.6;
   E[i]=e;Mo[i]=noise(x+977,y+613,N*.22,3);He[i]=noise(x+211,y+1409,N*.45,2);}
+ erode(E,N,S^0x3c6ef372,L.scree);W.relief=E;
  // 3. water, mountains and hills take their share of the map by elevation; the rest is the layout's ground
  const sorted=Float32Array.from(E).sort(),qt=f=>f<=0?-Infinity:f>=1?Infinity:sorted[Math.min(N*N-1,Math.floor(f*N*N))];
  const sea=qt(L.water||0),mtn=L.mountain?qt(1-L.mountain):Infinity,hil=L.hill?qt(1-(L.mountain||0)-L.hill):Infinity;
@@ -3982,7 +4041,7 @@ function generateWorld(opts){
 /** Build a generated world into the running game: its size and terrain, each side's town center and villagers, the resources. */
 function applyWorld(W){
  setMapSize(W.n);ttype.set(W.tiles);blockTerrain();
- state.map={...W.opts,starts:W.starts.map(s=>[s.x,s.y]),marks:W.marks.map(m=>({...m}))};
+ state.map={...W.opts,starts:W.starts.map(s=>[s.x,s.y]),marks:W.marks.map(m=>({...m})),relief:W.relief};   // relief: for painting only (never saved)
  W.starts.forEach((s,p)=>{
   const tc={id:nextId++,kind:'b',type:'towncenter',player:p,tx:s.x,ty:s.y,w:2,h:2,
    maxhp:BLDTYPES.towncenter.hp,hp:BLDTYPES.towncenter.hp,done:true,progress:1,queue:[],qt:0,cd:0,amount:0};
@@ -5486,6 +5545,7 @@ const Projectiles={
    if(p.owner!==0&&!vis[clamp(p.y/TILE|0,0,MAP-1)*MAP+clamp(p.x/TILE|0,0,MAP-1)])continue;
    const P=PROJ_TYPES[p.type],H=Math.min(P.maxH||48,p.d0*P.arc),k=clamp(1-Math.hypot(p.tx-p.x,p.ty-p.y)/p.d0,0,1);
    const h=H*Math.sin(k*Math.PI);
+   GFX.shot(p.x,p.y-h,p.vx,p.vy-H*Math.PI*Math.cos(k*Math.PI)/p.d0*P.spd);
    if(!simple&&P.trailEffect&&TRAIL_FX[P.trailEffect])TRAIL_FX[P.trailEffect](p,P,h);
    if(P.ball){                                     // a boulder tumbling through its arc, over its shadow on the ground
     if(!simple){ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(p.x,p.y,P.ball,P.ball*.5,0,0,7);ctx.fill();}
@@ -6238,13 +6298,271 @@ const WIND={sway:0,gust:0};
  */
 function windAt(x,y){const t=ENV.t,g=Math.sin((x*.9+y*.42)/190-t*1.25),gust=g>0?g*g:0;
  WIND.gust=gust;WIND.sway=Math.sin(t*1.9+x*.031+y*.017)*.42+gust*.85;return WIND;}
+/**
+ * The sun and the air. By day position q (0 dawn, .5 noon, 1 dusk) the sun climbs in the north-east and sets in the
+ * north-west, so the land is always lit from the top of the screen, as it is painted. Its colour is what Rayleigh and Mie
+ * scattering leave of white light along its path through the air; sky is what they scatter back down. dir points at the
+ * sun (x right, y down, z up; kept high enough to play by), cast is how a cast shadow falls per unit of height, and key
+ * steps when sprites should be lit afresh. The slowly passing day runs on the game clock, dawn to dusk and back.
+ */
+const SKY={key:-1,q:.5,dir:[0,0,1],sun:[1,1,1],amb:[1,1,1],haze:[1,1,1],cast:[0,0]};
+const SKY_TIMES={dawn:.04,noon:.5,dusk:.96},SKY_DAY=600;   // seconds from dawn to dusk
+const lum3=c=>.3*c[0]+.59*c[1]+.11*c[2],norm3=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);};
+/** The Henyey-Greenstein phase function: how much light a haze of forwardness g scatters at an angle of cosine c. */
+const phaseHG=(c,g)=>(1-g*g)/(4*Math.PI*Math.pow(1+g*g-2*g*c,1.5));
+function updateSky(){
+ const tod=Settings.data.display.sky,q=SKY_TIMES[tod]??(ENV.on?.5-.42*Math.cos(ENV.t/SKY_DAY*Math.PI):.5);
+ const up=Math.sin(Math.PI*q),el=7+50*up,m=1/(Math.sin(el*Math.PI/180)+.50572*Math.pow(el+6.07995,-1.6364));   // the air mass in the sun's path (Kasten and Young)
+ const R=[.046,.108,.265],M=[.048,.05,.052],T=R.map((r,i)=>Math.exp(-(r+M[i])*m));    // optical depths of the air and of its haze; what gets through
+ const S=R.map((r,i)=>(1-Math.exp(-r*2.2))*Math.sqrt(T[i])+M[i]*T[i]*1.4);
+ const tl=lum3(T),sl=lum3(S),d=norm3([.75-1.5*q-.35*up,-.38-.25*up,.44+.24*up]);
+ SKY.q=q;SKY.dir=d;SKY.key=Math.round(q*40);
+ const level=.9+.1*up,share=.5;                    // light on flat ground, and the part of it that comes from the sky
+ SKY.sun=T.map(t=>(1+(t/tl-1)*.62)*level*(1-share)/d[2]);SKY.amb=S.map(s=>(1+(s/sl-1)*.26)*level*share);
+ SKY.haze=S.map((s,i)=>clamp(.8*(s/sl*.55+T[i]/tl*.45),0,1));
+ const c=.62/d[2];SKY.cast=[-d[0]*c,-d[1]*c];
+}
+/**
+ * A sprite's surface, worked out once from its picture: a height field (domed in from the silhouette, raised where the
+ * paint is light) gives a normal (r, g) and cavities (a: ambient occlusion); b is the roughness. metal: grey paint is
+ * armour (a unit's), not dressed stone.
+ */
+function spriteMaps(spr,metal){
+ const w=spr.width,h=spr.height,n=w*h,src=spr.getContext('2d').getImageData(0,0,w,h),d=src.data,O=new Uint8Array(n),H=new Float32Array(n),map=new Uint8ClampedArray(n*4);
+ for(let i=0;i<n;i++)O[i]=d[i*4+3]>150?0:1;
+ const D=chamfer(O,new Uint16Array(n),w,h);
+ for(let i=0,p=0;i<n;i++,p+=4)H[i]=O[i]?0:7*(1-Math.exp(-D[i]/24))+(.3*d[p]+.59*d[p+1]+.11*d[p+2])/255*3.4;
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){if(O[i])continue;const p=i*4;
+  const l=x>1?i-2:i,r=x<w-2?i+2:i,u=y>1?i-2*w:i,b=y<h-2?i+2*w:i,gx=(H[r]-H[l])*.17,gy=(H[b]-H[u])*.17,k=127.5/Math.sqrt(gx*gx+gy*gy+1);
+  map[p]=127.5-gx*k;map[p+1]=127.5-gy*k;
+  const mx=Math.max(d[p],d[p+1],d[p+2]),mn=Math.min(d[p],d[p+1],d[p+2]);
+  map[p+2]=metal&&mx>105&&mx-mn<mx*.2?82:mx-mn>mx*.55?190:215;
+  map[p+3]=255*clamp(1-((H[l]+H[r]+H[u]+H[b])*.25-H[i])*.16,.55,1);}
+ return{src,map};}
+let litMs=0;                                      // what is left of this frame's time for lighting sprites
+/**
+ * A sprite as the present sun lights it (Medium and High quality), lit again when the light has moved on: diffuse and sky
+ * light through its normals and cavities, relative to the north-west light it is painted in, with a GGX glint on top.
+ * Work is spread over frames, so a sprite may show its last light (or its plain paint) for a moment. flip: drawn mirrored.
+ */
+function lit(spr,flip=false,metal=false){
+ if(!GFX.on)return spr;
+ const at=flip?'litF':'litN',old=spr[at];if(old&&old.key===SKY.key||litMs<=0)return old||spr;
+ const t0=performance.now(),{src,map}=spr.maps||(spr.maps=spriteMaps(spr,metal)),w=spr.width,h=spr.height,s=src.data,im=new ImageData(w,h),d=im.data;
+ const[A0,A1,A2]=SKY.amb,[S0,S1,S2]=SKY.sun,lx=flip?-SKY.dir[0]:SKY.dir[0],ly=SKY.dir[1],lz=SKY.dir[2],[hx,hy,hz]=norm3([lx,ly+.5,lz+.86]);   // the viewer stands to the south, looking down
+ for(let p=0;p<s.length;p+=4){const a=s[p+3];if(!a)continue;d[p+3]=a;
+  if(a<=150){d[p]=s[p];d[p+1]=s[p+1];d[p+2]=s[p+2];continue;}
+  const nx=map[p]/127.5-1,ny=map[p+1]/127.5-1,nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny)),ao=map[p+3]/255,r=map[p+2]/255;
+  const nl=Math.max(0,nx*lx+ny*ly+nz*lz),nh=Math.max(0,nx*hx+ny*hy+nz*hz),was=.5+.8*Math.max(0,-.52*nx-.58*ny+.63*nz);
+  const a2=r*r*r*r,q=nh*nh*(a2-1)+1,sp=Math.min(1.2,a2/(3.1416*q*q)*(r<.5?.3:.05))*nl*96,ink=Math.min(1,(s[p]+s[p+1]+s[p+2])/210);   // the ink stays ink
+  d[p]=s[p]*Math.min(1.45,(A0*ao+S0*nl)/was)+sp*S0*ink;d[p+1]=s[p+1]*Math.min(1.45,(A1*ao+S1*nl)/was)+sp*S1*ink;d[p+2]=s[p+2]*Math.min(1.45,(A2*ao+S2*nl)/was)+sp*S2*ink;}
+ const c=old||cv(w,h);c.w=spr.w;c.h=spr.h;c.key=SKY.key;c.getContext('2d').putImageData(im,0,0);
+ litMs-=performance.now()-t0;return spr[at]=c;}
+let castCv=null;
+/** The shadows trees, buildings and units cast, falling away from the sun: every sprite in the queue laid flat into one half-size layer, so where shadows meet they do not darken twice. */
+function drawCast(S,ox,oy){
+ const k=.5,w=Math.ceil(gameCv.width*k),h=Math.ceil(gameCv.height*k);if(!castCv||castCv.width!==w||castCv.height!==h)castCv=cv(w,h);
+ const g=castCv.getContext('2d'),[cx,cy]=SKY.cast;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);
+ for(const o of drawQ){const e=o.e;let spr,x,y,f=1;
+  if(o.k===0){if(e.type==='fish')continue;spr=e.type==='tree'?treeSprite(e):RSPR[e.type];x=e.tx*TILE+16;y=(e.ty+1)*TILE-3;}
+  else if(o.k===1){if(!e.done||e.type==='farm')continue;spr=bldSprite(e);x=(e.tx+e.w/2)*TILE;y=(e.ty+e.h)*TILE-5;}
+  else{const A=UANIM[e.player][e.type];if(!A||A.sprite)continue;spr=A.idle[0];x=e.x;y=e.y+2;f=e.face<0?-1:1;}
+  g.setTransform(S*k*f,0,-cx*S*k,-cy*S*k,(x*S-ox)*k,(y*S-oy)*k);g.drawImage(spr,-SW(spr)/2,-SH(spr)+(o.k===2?6:3),SW(spr),SH(spr));}
+ g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-in';g.fillStyle='#24264e';g.fillRect(0,0,w,h);g.globalCompositeOperation='source-over';
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=.3;ctx.drawImage(castCv,0,0,gameCv.width,gameCv.height);ctx.restore();}
+
+/* ---- WebGL2 layers: the lit ground and water, the clouds, and the finishing pass ---- */
+const GLSL_VS='#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}';
+const GLSL_HEAD='#version 300 es\nprecision highp float;precision highp sampler3D;out vec4 o;const float PI=3.14159265;\n';
+/** What the world passes share: the pixel's world point, the wind (as windAt has it), the GGX lobe, and tiling noise. view = camera offset in canvas pixels, canvas pixels a world pixel, layer scale. */
+const GLSL_WORLD=GLSL_HEAD+`uniform vec4 view;uniform float H,t,world;uniform vec3 sun,amb,dir,haze;uniform sampler2D noise;
+vec2 at(){return(vec2(gl_FragCoord.x,H-gl_FragCoord.y)/view.w+view.xy)/view.z;}
+float gustAt(vec2 p){float g=max(0.,sin((p.x*.9+p.y*.42)/190.-t*1.25));return g*g;}
+float ggx(vec3 N,vec3 V,vec3 L,float r,float f0){vec3 h=normalize(V+L);float a=r*r,a2=a*a,nh=max(dot(N,h),0.),nl=max(dot(N,L),0.),nv=max(dot(N,V),.05);
+ float q=nh*nh*(a2-1.)+1.,D=a2/(PI*q*q),k=(r+1.)*(r+1.)/8.,G=nl/(nl*(1.-k)+k)*nv/(nv*(1.-k)+k),F=f0+(1.-f0)*pow(1.-max(dot(V,h),0.),5.);
+ return D*G*F/(4.*nv);}
+`;
+/** The tiling noise, made once: r billowing fbm, g Worley fbm (1 at cell centres), b cell edges, a smooth fine noise. */
+const GLSL_NOISE=GLSL_HEAD+`uniform float size;
+uint h(uvec2 q){q=1103515245u*((q>>1u)^(q.yx));return 1103515245u*((q.x)^(q.y>>3u));}
+vec2 rnd(vec2 c,float P){uvec2 q=uvec2(ivec2(mod(c,P)))+uvec2(uint(P)*7u,13u);uint n=h(q);return vec2(n&65535u,(n>>16u)&32767u)/vec2(65535.,32767.);}
+float per(vec2 p,float P){vec2 i=floor(p),f=p-i,u=f*f*f*(f*(f*6.-15.)+10.);
+ #define G(a) dot(rnd(i+a,P)*2.-1.,f-a)
+ return mix(mix(G(vec2(0,0)),G(vec2(1,0)),u.x),mix(G(vec2(0,1)),G(vec2(1,1)),u.x),u.y);}
+vec2 wor(vec2 p,float P){vec2 i=floor(p),f=p-i;float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),r=g+rnd(i+g,P)*.9-f;float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}return sqrt(vec2(a,b));}
+void main(){vec2 p=gl_FragCoord.xy/size;float b=0.,w=0.,s=0.,a=.5;
+ for(int i=0;i<5;i++){float P=4.*exp2(float(i));b+=a*(1.-abs(per(p*P,P))*2.2);s+=a*per(p*P*2.,P*2.);a*=.5;}
+ vec2 e=wor(p*8.,8.);w=(1.-e.x)*.6+(1.-wor(p*16.,16.).x)*.27+(1.-wor(p*32.,32.).x)*.13;
+ o=vec4(b,w,1.-smoothstep(0.,.34,e.y-e.x),s*.9+.5);}`;
+/** The ground, lit per pixel from its material maps, and over it the water: a refracted, light-dappled bed under Gerstner waves. */
+const GLSL_GROUND=GLSL_WORLD+`uniform sampler2D paint,mA,mB;uniform vec4 ships[12];
+const vec3 V=vec3(0.,.5,.866);
+const vec4 WV[5]=vec4[5](vec4(.906,.423,86.,1.),vec4(.574,.819,53.,.8),vec4(.996,-.087,34.,.7),vec4(.259,.966,21.,.55),vec4(.819,-.574,13.,.5));
+/* sum the waves at p: xy slope, z height; d = how far crests lean over (Gerstner's sideways motion) */
+vec3 waves(vec2 p,out vec2 d){vec3 s=vec3(0.);d=vec2(0.);for(int i=0;i<5;i++){float k=2.*PI/WV[i].z,f=k*dot(WV[i].xy,p)-sqrt(70.*k)*t,a=WV[i].w*.16;s+=vec3(WV[i].xy*a*cos(f),a*sin(f)/k*.12);d-=WV[i].xy*a*cos(f)/k*.9;}return s;}
+void main(){vec2 p=at(),uv=p/world;o=vec4(0.);if(min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)return;
+ vec4 a=texture(mA,uv),b=texture(mB,uv);vec3 col=texture(paint,uv).rgb;
+ vec3 N=vec3(a.xy*2.-1.,0.);N.z=sqrt(max(.05,1.-dot(N.xy,N.xy)));N=normalize(N);
+ float nl=max(dot(N,dir),0.);
+ vec3 rel=clamp((amb*a.w+sun*nl)/max(b.x*1.275,.4),.5,1.6);rel=mix(rel,vec3(1.+.12*sin(t*1.3+p.x*.03+p.y*.02)),smoothstep(.1,.5,b.w));   /* lava makes its own light */
+ col=col*rel+sun*ggx(N,V,dir,a.z,.04)*(a.z<.6?.9:.45);
+ float cov=smoothstep(.505,.535,b.y);
+ if(cov>0.){
+  float gu=gustAt(p),s=(b.y-.5)*2.,dep=b.z,amp=(.45+.75*gu)*mix(.35,1.,smoothstep(0.,.5,s));   /* s: 0 at the shore, 1 well out */
+  float still=texture(noise,p/640.+t*.004).a;amp*=.3+1.5*smoothstep(.3,.7,still);vec2 wp=p+(still-.5)*70.;   /* broad calms, and crests that wander */
+  vec2 d;waves(wp,d);vec3 w=waves(wp-d*amp,d)*amp;
+  vec2 rip=texture(noise,p/150.+t*vec2(.021,.012)).ra-texture(noise,p/110.-t*vec2(.014,.02)).ar;
+  vec3 n=normalize(vec3(-w.xy-rip*.22,1.));
+  float depth=.1+s*.25+dep*1.5;vec2 bp=p+n.xy*(5.+depth*9.);                                      /* the bed, seen through the bent surface */
+  float ca=texture(noise,bp/118.+t*vec2(.016,.009)).b,cb=texture(noise,bp/91.+vec2(.4,.1)-t*vec2(.012,.017)).b;
+  vec3 bed=vec3(.80,.80,.60)*(.8+.28*texture(noise,bp/260.).a);
+  bed+=sun*min(ca,cb)*smoothstep(.36,.66,texture(noise,bp/300.-t*.006).a)*exp(-depth*1.7)*.75;                             /* two layers of Voronoi caustics */
+  vec3 through=exp(-vec3(3.1,.62,.55)*depth*1.25);                                                /* Beer-Lambert: red goes first */
+  vec3 body=mix(vec3(.16,.66,.70),vec3(.05,.25,.52),smoothstep(.05,1.,dep));
+  vec3 li=amb+sun*max(dot(n,dir),0.);li=mix(li,vec3(dot(li,vec3(.3,.59,.11))),.55);                   /* half the sun's colour stays on the surface */
+  vec3 c=(bed*through+body*(1.-through))*li;
+  float fr=.02+.98*pow(1.-max(dot(n,V),0.),5.);c=mix(c,haze*1.05,min(.6,fr*2.2));                  /* the sky, by Fresnel */
+  vec3 gn=normalize(vec3(n.xy*1.15+(rip.yx)*.2,1.));c+=sun*min(1.5,ggx(gn,V,dir,.17,.03))*.55;     /* the sun's glitter */
+  float br=texture(noise,p/74.+w.xy*.05).g,crest=w.z*.5+.5;
+  c+=vec3(.95,1.,.94)*smoothstep(.74,.98,crest+br*.22)*.13;                                       /* a painter's stroke of light on the crests */
+  float lap=sin(s*17.+t*1.15+texture(noise,p/330.).a*7.);
+  float foam=smoothstep(.5,.95,lap+crest*.35-.2)*exp(-s*4.6)*smoothstep(.3,.62,br+crest*.2);       /* waves breaking up as they run in */
+  foam=max(foam,1.-smoothstep(.035,.085,s+(br-.5)*.05-crest*.02));
+  for(int i=0;i<12;i++){vec4 sh=ships[i];if(sh.z==0.&&sh.w==0.)continue;vec2 r=(p-sh.xy)*vec2(1.,1.6),hd=normalize(sh.zw*vec2(1.,1.6));float al=-dot(r,hd),sd=abs(r.x*hd.y-r.y*hd.x);
+   if(al<-6.||al>120.)continue;float wd=5.+max(al,0.)*.3,f=1.-max(al,0.)/120.;foam=max(foam,f*f*(smoothstep(4.5,0.,abs(sd-wd))*.75+smoothstep(wd,0.,sd)*smoothstep(.4,.7,br)*.6));}
+  c=mix(c,vec3(.97,.99,.96)*(amb+sun*dir.z),clamp(foam,0.,1.)*.88);
+  col=mix(col,c,cov);}
+ o=vec4(col,1.);}`;
+/**
+ * Clouds: a slab of billowing density marched from the top down in the direction of view, each step lit through what lies
+ * between it and the sun (Beer's law, a two-lobed Henyey-Greenstein phase, the sky from above). The same density, carried
+ * down the sun's rays and blurred, is their shadow on the land. fade: how much of the clouds themselves shows.
+ */
+const GLSL_CLOUD=GLSL_WORLD+`uniform float fade;uniform vec2 size;
+const float TOP=90.,BASE=170.;
+float dens(vec2 p,float h,float lod){p-=t*vec2(9.,4.2);float n=textureLod(noise,p/4200.,lod).r*.75+textureLod(noise,p/2300.+.3,lod).g*.5;
+ float e=lod>1.?.5:textureLod(noise,(p+h*.4)/760.,lod).g;return clamp((n-.79-abs(h/TOP-.3)*.14-(1.-e)*.2)*5.,0.,1.);}
+float hg(float c,float g){return(1.-g*g)/(4.*PI*pow(1.+g*g-2.*g*c,1.5));}
+void main(){vec2 p=at(),q=gl_FragCoord.xy/size-.5;vec2 slope=dir.xy/dir.z;
+ float sh=dens(p+slope*(BASE+30.),30.,2.6);sh=smoothstep(0.,.9,sh)*(.2+.08*gustAt(p));
+ vec4 s=vec4(vec3(.1,.11,.27)*sh,sh);
+ if(fade>0.){
+  vec3 V=normalize(vec3(-q.x*.5,.3+q.y*.4,.95));float c=-dot(V,dir)*.5+.5;                         /* a lens wide enough for the light to change across the view */
+  float ph=mix(hg(c,.62),hg(c,-.2),.45)*4.*PI,T=1.,j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec3 L=vec3(0.);
+  const float DS=TOP/10.;
+  for(int i=0;i<10;i++){float h=TOP-(float(i)+j)*DS;vec2 r=p+V.xy/V.z*(h+BASE);float d=dens(r,h,0.);if(d<=.01)continue;
+   float od=0.;for(int k=1;k<4;k++)od+=dens(r+slope*float(k)*18.,h+float(k)*18.,1.);
+   vec3 li=sun*(exp(-od*1.5)*.85+exp(-od*.35)*.25)*(.55+.55*ph)*(1.-.45*exp(-d*3.))+amb*(.42+.5*h/TOP);
+   float a=1.-exp(-d*DS*.06);L+=T*a*li;T*=1.-a;if(T<.03)break;}
+  float a=(1.-T)*fade;s=vec4(min(L,vec3(1.1)*(1.-T))*fade,a)+s*(1.-a);}
+ o=s;}`;
+/** What is hot or dazzling in the picture, for the bloom. */
+const GLSL_BRIGHT=GLSL_HEAD+`uniform sampler2D pic;uniform vec2 size;void main(){vec3 c=texture(pic,vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)/size).rgb;
+ float hot=smoothstep(.86,1.,c.r)*smoothstep(.38,.62,c.r-c.b),white=smoothstep(.93,1.,min(c.r,min(c.g,c.b)));o=vec4(c*(hot+white*.35),1.);}`;
+/** The finishing pass: shutter blur along the camera's motion and fast shots, the clouds and their shadows (air), bloom, and the graded film curve (a 3-D table). pan: canvas pixels moved, then zoom change. */
+const GLSL_FINISH=GLSL_HEAD+`uniform sampler2D pic,glow,air;uniform sampler3D lut;uniform vec2 size;uniform vec3 pan;uniform vec4 shots[12];uniform float bloom;
+void main(){vec2 p=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y),v=pan.xy+(p-size*.5)*pan.z;
+ for(int i=0;i<12;i++){vec4 s=shots[i];float l=dot(s.zw,s.zw);if(l<1.)continue;float k=clamp(dot(p-s.xy,-s.zw)/l,0.,1.),d=length(p-s.xy+s.zw*k);v+=s.zw*(1.-smoothstep(1.5,5.,d))*.5;}
+ float n=length(v);vec3 c;if(n<1.)c=texelFetch(pic,ivec2(p),0).rgb;else{if(n>32.)v*=32./n;c=vec3(0.);for(int i=0;i<7;i++)c+=texture(pic,(p+v*(float(i)/6.-.5))/size).rgb;c/=7.;}
+ vec2 u=gl_FragCoord.xy/size;vec4 a=texture(air,u);c=a.rgb+c*(1.-a.a);c+=bloom*(textureLod(glow,u,1.).rgb+textureLod(glow,u,2.).rgb+textureLod(glow,u,3.).rgb*.8+textureLod(glow,u,4.).rgb*.6)*vec3(.34,.3,.24);
+ o=vec4(texture(lut,clamp(c,0.,1.)*(31./32.)+.5/32.).rgb,1.);}`;
+/** Colour grades: film = how much of the ACES curve, then saturation, contrast, what is added to shadows and to lights, and the bloom. */
+const GRADES=Object.freeze({
+ storybook:{film:.55,sat:1.14,con:1.02,lo:[.012,.008,.03],hi:[.03,.014,-.02],bloom:1},
+ golden:{film:.65,sat:1.08,con:1.03,lo:[.02,0,.012],hi:[.075,.026,-.065],bloom:1.3},
+ crisp:{film:.35,sat:1.04,con:1.08,lo:[0,0,0],hi:[0,0,0],bloom:.45},
+ contrast:{film:.7,sat:1.08,con:1.18,lo:[-.01,-.01,-.01],hi:[.02,.02,.02],bloom:.5}});
+/** A grade baked as a 32³ colour table. */
+function gradeTable(G){
+ const N=32,out=new Uint8Array(N*N*N*4),aces=x=>x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),ex=.5,top=aces(ex);   // exposure .5, white kept white: middle grey stays put
+ const film=v=>{const l=v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4),f=aces(l*ex)/top;return v+((f<=.0031308?f*12.92:1.055*Math.pow(f,1/2.4)-.055)-v)*G.film;};
+ for(let b=0,p=0;b<N;b++)for(let g=0;g<N;g++)for(let r=0;r<N;r++,p+=4){const c=[r,g,b].map(v=>film(v/(N-1))),l=lum3(c);
+  for(let k=0;k<3;k++){let v=l+(c[k]-l)*G.sat;v=(v-.5)*G.con+.5;out[p+k]=255*clamp(v+G.lo[k]*(1-l)*(1-l)+G.hi[k]*l*l,0,1);}out[p+3]=255;}
+ return out;}
+/**
+ * The WebGL2 side of the renderer. One context, on a canvas laid over the game's: each frame begin() readies it, ground()
+ * paints the lit land and water, copied into the 2-D canvas under everything else, clouds() paints the sky at a quarter
+ * of the size, and finish() shows the whole 2-D picture, clouds over it, through the finishing pass. The 2-D canvas stays the real picture (input, thumbnails). At Low
+ * quality, without WebGL2, on a software renderer, after an error or once too slow (watchFrameCost lowers cap), on is
+ * false and the plain canvas is what you see.
+ */
+const GFX={on:false,q:'low',cap:2,gl:null,c:null,dead:false,shots:[],was:null,progs:{},tex:{},maps:null,graded:'',sized:'',
+ LEVELS:['low','medium','high'],SCALE:{medium:.7,high:1},
+ /** The quality in force: the setting, held down on a slow machine. */
+ level(){return this.LEVELS[this.dead?0:Math.min(this.LEVELS.indexOf(Settings.data.display.quality),this.cap)];},
+ begin(){
+  if(this.level()!=='low'&&!this.gl)this.init();
+  this.q=this.level();const on=this.q!=='low'&&!!this.gl;
+  if(on!==this.on){this.on=on;this.c.style.display=on?'block':'none';this.was=null;}
+  this.shots.length=0;if(!on)return;
+  const gl=this.gl,w=gameCv.width,h=gameCv.height;
+  if(this.sized!==w+'x'+h){this.sized=w+'x'+h;this.c.width=w;this.c.height=h;this.bw=Math.max(1,w>>2);this.bh=Math.max(1,h>>2);
+   for(const[k,min,tw,th]of[['pic',gl.LINEAR,w,h],['air',gl.LINEAR,this.bw,this.bh],['glow',gl.LINEAR_MIPMAP_LINEAR,this.bw,this.bh]]){this.texture(k,min);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,tw,th,0,gl.RGBA,gl.UNSIGNED_BYTE,null);}}
+  if(this.maps!==groundMaps&&groundMaps){this.maps=groundMaps;const n=groundMaps.n;
+   this.texture('paint',gl.LINEAR_MIPMAP_LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,terr);gl.generateMipmap(gl.TEXTURE_2D);
+   for(const k of['a','b']){this.texture('m'+k.toUpperCase(),gl.LINEAR_MIPMAP_LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,groundMaps[k]);gl.generateMipmap(gl.TEXTURE_2D);}}
+  const G=Settings.data.display.grade;
+  if(this.graded!==G){this.graded=G;gl.bindTexture(gl.TEXTURE_3D,this.tex.lut);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA8,32,32,32,0,gl.RGBA,gl.UNSIGNED_BYTE,gradeTable(GRADES[G]));}
+ },
+ init(){
+  if(!this.c){const c=this.c=cv(1,1);c.setAttribute('aria-hidden','true');c.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none';gameCv.after(c);
+   c.addEventListener('webglcontextlost',e=>{e.preventDefault();this.gl=null;this.dead=true;});         // plain canvas until it comes back
+   c.addEventListener('webglcontextrestored',()=>{this.dead=false;});}
+  const gl=this.c.getContext('webgl2',{antialias:false,depth:false,failIfMajorPerformanceCaveat:true,powerPreference:'high-performance'});
+  if(!gl){this.dead=true;console.info('[Aethoria] no hardware WebGL2: drawing with the plain canvas');return;}
+  this.gl=gl;this.progs={};this.tex={};this.maps=null;this.graded=this.sized='';
+  try{
+   for(const[k,fs]of Object.entries({noise:GLSL_NOISE,ground:GLSL_GROUND,cloud:GLSL_CLOUD,bright:GLSL_BRIGHT,finish:GLSL_FINISH})){const p=gl.createProgram();
+    for(const[type,src]of[[gl.VERTEX_SHADER,GLSL_VS],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s);
+     if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost())throw new Error(k+': '+gl.getShaderInfoLog(s));}
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw new Error(k+': '+gl.getProgramInfoLog(p));this.progs[k]={p,at:{}};}
+   gl.bindVertexArray(gl.createVertexArray());this.fbo=gl.createFramebuffer();
+   this.tex.lut=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,this.tex.lut);for(const k of['MIN_FILTER','MAG_FILTER'])gl.texParameteri(gl.TEXTURE_3D,gl['TEXTURE_'+k],gl.LINEAR);
+   for(const k of['S','T','R'])gl.texParameteri(gl.TEXTURE_3D,gl['TEXTURE_WRAP_'+k],gl.CLAMP_TO_EDGE);
+   const n=512;this.texture('noise',gl.LINEAR_MIPMAP_LINEAR,gl.REPEAT);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+   this.pass('noise',n,n,{size:n},{},'noise');gl.bindTexture(gl.TEXTURE_2D,this.tex.noise);gl.generateMipmap(gl.TEXTURE_2D);
+  }catch(e){console.error('[Aethoria] WebGL2 set-up failed; drawing with the plain canvas',e);this.gl=null;this.dead=true;}
+ },
+ /** Make (or make again) and bind a 2-D texture. */
+ texture(k,min,wrap){const gl=this.gl;gl.deleteTexture(this.tex[k]||null);gl.bindTexture(gl.TEXTURE_2D,this.tex[k]=gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,min);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  for(const a of['S','T'])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_WRAP_'+a],wrap||gl.CLAMP_TO_EDGE);},
+ /** Run a program over a w×h corner of the canvas (or of texture `into`): vals are its floats and vectors, texs its samplers by texture name. */
+ pass(k,w,h,vals,texs,into){
+  const gl=this.gl,P=this.progs[k],at=n=>P.at[n]===undefined?P.at[n]=gl.getUniformLocation(P.p,n):P.at[n];gl.useProgram(P.p);
+  let u=0;for(const n in texs){gl.activeTexture(gl.TEXTURE0+u);gl.bindTexture(texs[n]==='lut'?gl.TEXTURE_3D:gl.TEXTURE_2D,this.tex[texs[n]]);gl.uniform1i(at(n),u++);}gl.activeTexture(gl.TEXTURE0);
+  for(const n in vals){const v=vals[n];if(typeof v==='number')gl.uniform1f(at(n),v);else gl['uniform'+Math.min(4,v.length)+'fv'](at(n),v);}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,into?this.fbo:null);if(into)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.tex[into],0);
+  gl.viewport(0,0,w,h);gl.drawArrays(gl.TRIANGLES,0,3);},
+ /** Paint a world layer w×h. */
+ layer(k,w,h,S,ox,oy,vals,texs,into){this.pass(k,w,h,{view:[ox,oy,S,w/gameCv.width],H:h,t:ENV.t,world:WPX,sun:SKY.sun,amb:SKY.amb,dir:SKY.dir,haze:SKY.haze,...vals},{noise:'noise',...texs},into);},
+ ground(S,ox,oy){const ships=new Float32Array(48);let n=0;
+  if(ENV.on)for(const u of state.units){if(n===12)break;if(!UNITTYPES[u.type].naval||!u.path.length||u.depT>0||u.player!==0&&!vis[tileOf(u)])continue;
+   const sk=UANIM[u.player][u.type].sprite;ships.set([u.x,u.y+(sk?0:4),sk?Math.cos(u.hd||0):u.face,sk?Math.sin(u.hd||0)*.5:0],n++*4);}
+  const W=gameCv.width,H=gameCv.height,k=this.SCALE[this.q],w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+  this.layer('ground',w,h,S,ox,oy,{ships},{paint:'paint',mA:'mA',mB:'mB'});
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(this.c,0,H-h,w,h,0,0,W,H);ctx.restore();},
+ clouds(S,ox,oy,z){this.layer('cloud',this.bw,this.bh,S,ox,oy,{fade:.42*clamp((.95-z)/.4,0,1),size:[this.bw,this.bh]},{},'air');},
+ /** A clear sky (the living world is off). */
+ clear(){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.tex.air,0);gl.clear(gl.COLOR_BUFFER_BIT);},
+ /** Note something fast at world (x, y), moving (vx, vy) a second, for the shutter blur. */
+ shot(x,y,vx,vy){if(this.on&&ENV.on&&this.shots.length<12)this.shots.push([x,y,vx,vy]);},
+ finish(S,ox,oy){
+  const gl=this.gl,w=gameCv.width,h=gameCv.height,c=cam.center(),was=this.was,z=cam.zoomCurrent,shots=new Float32Array(48);let pan=[0,0,0];this.was={x:c.x,y:c.y,z};
+  if(ENV.on){                                      // a half-open shutter: half of what moved since the last frame
+   if(was&&Math.abs(c.x-was.x)*z<vw*.25&&Math.abs(c.y-was.y)*z<vh*.25)pan=[(c.x-was.x)*S*.5,(c.y-was.y)*S*.5,(z/was.z-1)*.5];   // (a jump is a cut, not a pan)
+   this.shots.forEach(([x,y,vx,vy],i)=>shots.set([x*S-ox,y*S-oy,vx*S*.03,vy*S*.03],i*4));}
+  gl.bindTexture(gl.TEXTURE_2D,this.tex.pic);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,gameCv);
+  this.pass('bright',this.bw,this.bh,{size:[this.bw,this.bh]},{pic:'pic'},'glow');gl.bindTexture(gl.TEXTURE_2D,this.tex.glow);gl.generateMipmap(gl.TEXTURE_2D);
+  this.pass('finish',w,h,{size:[w,h],pan,shots,bloom:GRADES[this.graded].bloom},{pic:'pic',glow:'glow',air:'air',lut:'lut'});}
+};
 let vw=800,vh=600,DPR=1,lowRes=false;
 /** Fit the canvas to its box at the screen's pixel density (up to MAX_DPR), keeping the view centred where it was. */
 function resize(){
  const keep=Game.phase!=='title'?cam.center():null;
  applyUiScale();fitTopbar();                       // the top bar first: if it wraps, the battlefield is shorter
  const vp=$('#vp');vw=Math.max(1,vp.clientWidth);vh=Math.max(1,vp.clientHeight);
- DPR=lowRes?1:clamp(window.devicePixelRatio||1,1,CONFIG.MAX_DPR);
+ DPR=lowRes?1:clamp(window.devicePixelRatio||1,1,GFX.level()==='medium'?1.5:CONFIG.MAX_DPR);   // Medium spends its pixels on light
  gameCv.width=Math.round(vw*DPR);gameCv.height=Math.round(vh*DPR);
  if(keep)cam.centerOn(keep.x,keep.y);else cam.clamp();
  if(ctxIsOpen())placeCtx();                        // keep a long-press menu inside the resized battlefield
@@ -6275,7 +6593,7 @@ function drawUnit(u,simple){
   drawSpriteFrame(SK,u.player,u.hd||0,an,simple?0:f,u.x,u.y);}
  else{ctx.save();ctx.translate(Math.round(u.x),Math.round(u.y-bob));
   if(u.face<0)ctx.scale(-1,1);
-  ctx.drawImage(spr,-SW(spr)/2,-SH(spr)+6,SW(spr),SH(spr));
+  ctx.drawImage(lit(spr,u.face<0,true),-SW(spr)/2,-SH(spr)+6,SW(spr),SH(spr));
   ctx.restore();}
  const top=A.top!==undefined?u.y-A.top+4:u.y-SH(A.idle[0]);   // the idle height: a stone thrower's raised arm does not lift its bar
  if(u.flash>0){ctx.globalAlpha=.5;ctx.fillStyle='#ff4020';ctx.fillRect(u.x-8,top-2,16,3);ctx.globalAlpha=1;}
@@ -6328,7 +6646,7 @@ function drawBld(b){
   progBar(cx,bot+6,32,p,'#e0a83c');
  }else{
   const off=b.type==='farm'?{x:b.tx*TILE-1,y:bot-56}:{x:cx-SW(spr)/2,y:bot-SH(spr)};
-  ctx.drawImage(spr,Math.round(off.x),Math.round(off.y),SW(spr),SH(spr));
+  ctx.drawImage(lit(spr),Math.round(off.x),Math.round(off.y),SW(spr),SH(spr));
   if(b.type==='farm'&&b.amount<80){ctx.globalAlpha=.35;ctx.fillStyle='#6a5a38';ctx.fillRect(b.tx*TILE+2,b.ty*TILE+2,b.w*TILE-4,b.h*TILE-4);ctx.globalAlpha=1;}
  }
  if(b.queue.length&&b.player===0){
@@ -6376,9 +6694,9 @@ function drawRes(r){
   if(selSet.has(r))selRing(r.tx*TILE+16,r.ty*TILE+20,15,6);return;}
  if(ENV.on&&(r.type==='tree'||r.type==='berry')){   // trees and bushes lean and rock with the wind, rooted at the base
   const W=windAt(r.tx*TILE+16,(r.ty+1)*TILE),pine=spr.h<56&&spr.w<32,sk=(W.sway*.03+W.gust*.022)*(r.type==='berry'?.5:pine?.7:1),bx=r.tx*TILE+16,by=(r.ty+1)*TILE;
-  ctx.save();ctx.translate(bx,by);ctx.transform(1,0,-sk,1,0,0);ctx.drawImage(spr,-SW(spr)/2,-SH(spr),SW(spr),SH(spr));ctx.restore();}
- else if(r.type==='deer'&&(r.tx+r.ty)&1){ctx.save();ctx.translate(r.tx*TILE+16,0);ctx.scale(-1,1);ctx.drawImage(spr,-SW(spr)/2,(r.ty+1)*TILE-SH(spr),SW(spr),SH(spr));ctx.restore();}   // herds face both ways
- else ctx.drawImage(spr,r.tx*TILE+16-SW(spr)/2,(r.ty+1)*TILE-SH(spr),SW(spr),SH(spr));
+  ctx.save();ctx.translate(bx,by);ctx.transform(1,0,-sk,1,0,0);ctx.drawImage(lit(spr),-SW(spr)/2,-SH(spr),SW(spr),SH(spr));ctx.restore();}
+ else if(r.type==='deer'&&(r.tx+r.ty)&1){ctx.save();ctx.translate(r.tx*TILE+16,0);ctx.scale(-1,1);ctx.drawImage(lit(spr,true),-SW(spr)/2,(r.ty+1)*TILE-SH(spr),SW(spr),SH(spr));ctx.restore();}   // herds face both ways
+ else ctx.drawImage(lit(spr),r.tx*TILE+16-SW(spr)/2,(r.ty+1)*TILE-SH(spr),SW(spr),SH(spr));
  if(selSet.has(r))selRing(r.tx*TILE+16,(r.ty+1)*TILE-3,15,6);
 }
 /** Death animation: the unit topples (riders only lurch, siege engines sag into a wreck), lies there and fades out. Far zoom (`simple`) keeps only the stain. */
@@ -6434,13 +6752,15 @@ function render(){
  selSet.clear();for(const e of state.sel)selSet.add(e);
  const atmo=Settings.data.display.atmosphere;
  ENV.on=atmo&&!Settings.data.access.reducedMotion;ENV.t=ENV.on?state.time:0;
+ updateSky();GFX.begin();litMs=3;
  ctx.setTransform(1,0,0,1,0,0);
  ctx.fillStyle='#1e2638';ctx.fillRect(0,0,gameCv.width,gameCv.height);
  ctx.imageSmoothingEnabled=true;                   // painted sprites and ground, drawn smooth at any zoom
  ctx.setTransform(S,0,0,S,-ox,-oy);
  const ax=clamp(Math.floor(cam.x),0,WPX),ay=clamp(Math.floor(cam.y),0,WPX),bx=clamp(Math.ceil(cam.x+vw/z)+1,0,WPX),by=clamp(Math.ceil(cam.y+vh/z)+1,0,WPX);
  const k=TPX/TILE;                                 // the ground is painted at TPX pixels a tile
- if(bx>ax&&by>ay){ctx.drawImage(terr,ax*k,ay*k,(bx-ax)*k,(by-ay)*k,ax,ay,bx-ax,by-ay);
+ if(GFX.on)GFX.ground(S,ox,oy);
+ else if(bx>ax&&by>ay){ctx.drawImage(terr,ax*k,ay*k,(bx-ax)*k,(by-ay)*k,ax,ay,bx-ax,by-ay);
   if(atmo&&!icons)drawShore(ax,ay,bx,by);}
  if(!icons)for(const b of state.blds){const W=WEAR[b.type];if(!W||!b.done||!(b.player===0||explored[b.ty*MAP+b.tx]))continue;const c=bldCenter(b),w=b.w*TILE*W;
   if(seen(c.x,c.y+w*.3))ctx.drawImage(RSPR.wear,c.x-w/2,c.y-w*.28,w,w*.62);}
@@ -6466,12 +6786,13 @@ function render(){
  for(const u of state.units)if(u.player===0||vis[(u.y/TILE|0)*MAP+(u.x/TILE|0)]){
   if(seen(u.x,u.y)){queueDraw(u.y,2,u);units++;}else culled++;}
  drawQ.sort(byY);
+ if(GFX.on&&!icons)drawCast(S,ox,oy);
  for(const o of drawQ)o.k===0?drawRes(o.e):o.k===1?drawBld(o.e):icons?drawUnitMarker(o.e):drawUnit(o.e,simple);
  if(!icons){for(const f of state.fx)if(seen(f.x,f.y)&&vis[clamp(f.y/TILE|0,0,MAP-1)*MAP+clamp(f.x/TILE|0,0,MAP-1)]){
   if(f.k==='splash'){const k=1-f.life/.5;ctx.globalAlpha=.8*(1-k);ctx.strokeStyle='#e8f4ff';ctx.lineWidth=1.5;   // someone boarding or wading ashore
    ctx.beginPath();ctx.ellipse(f.x,f.y+2,4+k*12,2+k*5,0,0,7);ctx.stroke();ctx.globalAlpha=1;continue;}
   if(f.k==='roll'){                                 // the boulder rolls on a little and settles
-   const P=PROJ_TYPES[f.type]||PROJ_TYPES.stone,a=1-f.life/.7,s=22*(1-(1-a)*(1-a));
+   const P=PROJ_TYPES[f.type]||PROJ_TYPES.stone,a=1-f.life/.7,s=22*(1-(1-a)*(1-a));if(a<.3)GFX.shot(f.x+f.dx*s,f.y+f.dy*s*.6-P.ball,f.dx*240,f.dy*140);   // the jolt of a landing
    ctx.globalAlpha=Math.min(1,f.life/.2);drawBoulder(P,f.x+f.dx*s,f.y+f.dy*s*.6-P.ball,s/P.ball*(f.dx<0?-1:1));ctx.globalAlpha=1;continue;}
   const X=IMPACT_FX[f.k];if(X){X.draw(f,clamp(1-f.life/X.life,0,1));continue;}
   const k=1-f.life/.5;ctx.globalAlpha=.75*(1-k*k);   // dust billowing out...
@@ -6504,14 +6825,15 @@ function render(){
    ctx.fillRect(tx*TILE,ty*TILE,B.w*TILE,B.h*TILE);
    ctx.strokeStyle=ok?'#5ce05c':'#e05038';ctx.lineWidth=1;ctx.strokeRect(tx*TILE+.5,ty*TILE+.5,B.w*TILE-1,B.h*TILE-1);}}
  if(!icons)drawAmbient(simple,X0,Y0,X1,Y1,atmo);
- if(atmo)drawClouds(X0,Y0,X1,Y1,z);
+ if(GFX.on){if(atmo)GFX.clouds(S,ox,oy,z);else GFX.clear();}else if(atmo)drawClouds(X0,Y0,X1,Y1,z);
  drawFog();
  ctx.setTransform(DPR,0,0,DPR,0,0);                // screen-space overlays, in CSS pixels
- if(atmo)drawLight();
+ if(atmo)drawLight(z);
  drawHover(z);
  if(drag.on){const x=Math.min(drag.x0,drag.x1),y=Math.min(drag.y0,drag.y1),w=Math.abs(drag.x1-drag.x0),h=Math.abs(drag.y1-drag.y0);
   ctx.fillStyle='rgba(233,196,106,.08)';ctx.fillRect(x,y,w,h);ctx.strokeStyle='rgba(255,233,173,.9)';ctx.lineWidth=1.2;ctx.setLineDash([6,4]);ctx.strokeRect(x+.5,y+.5,w,h);ctx.setLineDash([]);}
  drawRipples();
+ if(GFX.on)GFX.finish(S,ox,oy);
  renderStats.tier=tier;renderStats.sprites=icons?0:units;renderStats.markers=icons?units:0;renderStats.culled=culled;renderStats.ms=performance.now()-t0;
 }
 /**
@@ -6581,7 +6903,7 @@ const WEAR={towncenter:2.3,house:1.5,barracks:1.5,archery:1.5,stable:1.5,siegewo
  */
 function drawAmbient(simple,X0,Y0,X1,Y1,atmo){
  const t=state.time,still=Settings.data.access.reducedMotion;
- if(!simple){const tx0=Math.max(0,X0/TILE|0),ty0=Math.max(0,Y0/TILE|0),tx1=Math.min(MAP-1,X1/TILE|0),ty1=Math.min(MAP-1,Y1/TILE|0);
+ if(!simple&&!GFX.on){const tx0=Math.max(0,X0/TILE|0),ty0=Math.max(0,Y0/TILE|0),tx1=Math.min(MAP-1,X1/TILE|0),ty1=Math.min(MAP-1,Y1/TILE|0);
   const p1=new Path2D(),p2=new Path2D(),sp=new Path2D();let any=false,stars=false;
   for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){const i=ty*MAP+tx;if(ttype[i]!==TT.WATER||!explored[i])continue;
    for(let k=0;k<2;k++){const h=h2(tx*3+k,ty*5),ph=(still?0:t*.55)+h*6.283,s=Math.sin(ph);if(s<.15)continue;any=true;
@@ -6639,19 +6961,28 @@ function drawClouds(X0,Y0,X1,Y1,z){
  const cx=ox-70,cy=oy-110;   // the clouds sit up toward the sun from their shadows
  ctx.save();ctx.globalAlpha=.34*vis2;ctx.fillStyle=cloudTop;ctx.translate(-cx,-cy);ctx.fillRect(X0+cx,Y0+cy,X1-X0,Y1-Y0);ctx.restore();
 }
-/** Warm light from the north-west with slow shafts of sunlight slanting through it, a vignette and a fine film grain, over the whole battlefield (screen space). */
+/**
+ * The air over the battlefield (screen space): haze that thickens as the camera pulls back, a halo of sunlight scattered
+ * forward round the sun, slow shafts slanting away from it, a vignette and a fine film grain. All in the sky's colours;
+ * the plain canvas takes the hour's tint here too (the WebGL2 layers and lit sprites have it already).
+ */
 let grainPat=null,lightG=null,lightSig='';
-function drawLight(){
- const sig=vw+'x'+vh;
+function drawLight(z){
+ const css=(c,a)=>'rgba('+c.map(v=>Math.round(clamp(v,0,1)*255)).join(',')+','+a.toFixed(3)+')',warm=SKY.sun.map(v=>v/Math.max(...SKY.sun)),side=SKY.dir[0]*.6;
+ const far=1-Math.exp(-Math.max(0,1/z-1.1)*.28);   // aerial perspective: more air between, the top of the view farthest
+ if(far>.004){const g=ctx.createLinearGradient(0,0,0,vh);g.addColorStop(0,css(SKY.haze,far*.85));g.addColorStop(1,css(SKY.haze,far*.3));ctx.fillStyle=g;ctx.fillRect(0,0,vw,vh);}
+ if(!GFX.on){const f=SKY.amb.map((v,i)=>v+SKY.sun[i]*SKY.dir[2]);ctx.save();ctx.globalCompositeOperation='multiply';ctx.fillStyle=css(f,1);ctx.fillRect(0,0,vw,vh);ctx.restore();}
+ const sig=vw+'x'+vh+'|'+SKY.key;
  if(sig!==lightSig){lightSig=sig;const m=Math.max(vw,vh);
   const c=cv(Math.max(1,vw|0),Math.max(1,vh|0)),g=c.getContext('2d');
-  g.fillStyle=radg(g,vw*.26,vh*.2,m*.85,['rgba(255,222,160,.16)','rgba(255,214,150,.05)','rgba(255,214,150,0)'],vw*.26,vh*.2,10);g.fillRect(0,0,vw,vh);   // golden-hour sun from the north-west
+  const hx=vw*(.5+side),hy=vh*(.06+.14*Math.sin(Math.PI*SKY.q)),stops=[];for(let i=0;i<=8;i++)stops.push([i/8,css(warm,.2*(phaseHG(Math.cos(i*.13),.6)-phaseHG(Math.cos(1.04),.6))/(phaseHG(1,.6)-phaseHG(Math.cos(1.04),.6)))]);
+  g.fillStyle=radg(g,hx,hy,m*.85,stops);g.fillRect(0,0,vw,vh);   // the halo: Mie scattering, brightest towards the sun
   g.fillStyle=radg(g,vw/2,vh/2,m*.74,[[0,'rgba(36,26,56,0)'],[Math.min(vw,vh)*.4/(m*.74),'rgba(36,26,56,0)'],[1,'rgba(36,26,56,.34)']]);g.fillRect(0,0,vw,vh);   // a soft violet vignette
   lightG=c;}
  ctx.drawImage(lightG,0,0,vw,vh);
  {const T=ENV.t;ctx.save();ctx.globalCompositeOperation='lighter';   // shafts of sunlight, drifting and breathing
-  for(let i=0;i<4;i++){const x0=vw*(-.1+i*.24)+Math.sin(T*.05+i*1.7)*vw*.04,w=vw*(.05+.025*(i%3)),a=.022+.016*Math.sin(T*.21+i*2.3),sl=vh*.62;
-   const gr=ctx.createLinearGradient(x0,0,x0+sl*.5,vh);gr.addColorStop(0,'rgba(255,236,190,'+(a*1.6).toFixed(3)+')');gr.addColorStop(.55,'rgba(255,230,180,'+a.toFixed(3)+')');gr.addColorStop(1,'rgba(255,230,180,0)');
+  for(let i=0;i<4;i++){const x0=vw*(side>0?.15:-.1)+vw*i*.24+Math.sin(T*.05+i*1.7)*vw*.04,w=vw*(.05+.025*(i%3)),a=(.022+.016*Math.sin(T*.21+i*2.3))*(1.5-.5*Math.sin(Math.PI*SKY.q)),sl=-vh*clamp(SKY.dir[0]*1.8,-.8,.8);
+   const gr=ctx.createLinearGradient(x0,0,x0+sl*.5,vh);gr.addColorStop(0,css(warm,a*1.6));gr.addColorStop(.55,css(warm,a));gr.addColorStop(1,css(warm,0));
    ctx.fillStyle=gr;ctx.beginPath();ctx.moveTo(x0,0);ctx.lineTo(x0+w,0);ctx.lineTo(x0+w*1.8+sl,vh);ctx.lineTo(x0+sl,vh);ctx.closePath();ctx.fill();}
   ctx.restore();}
  if(lowRes)return;
@@ -6681,15 +7012,17 @@ function drawHover(z){
  ctx.fillStyle='#f2e8d0';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,lx,ly+.5);ctx.textAlign='left';ctx.textBaseline='alphabetic';
 }
 /**
- * Safety net for slow canvases (software rendering): if most of the last 90 frames took over 12 ms to draw at a high
- * pixel density, drop to 1× for the rest of the session. A GPU canvas draws a frame in 1–3 ms and never trips this.
+ * Safety net for slow machines: if most of the last 90 frames took over 12 ms to draw, or (with the WebGL2 layers, whose
+ * work does not show in that time) came slower than 40 a second at High or 28 at Medium, graphics quality steps down a
+ * level for the session, and at Low a high pixel density drops to 1×. (A 30 Hz screen settles at Medium.) A GPU canvas draws a frame in 1–3 ms and never trips this.
  */
 const frameCost={n:0,slow:0};
-function watchFrameCost(ms){
- if(lowRes||DPR<=1)return;
- frameCost.n++;if(ms>12)frameCost.slow++;
+function watchFrameCost(ms,dt=0){
+ if(!GFX.on&&(lowRes||DPR<=1))return;
+ frameCost.n++;if(ms>12||GFX.on&&dt>(GFX.q==='high'?.025:.036))frameCost.slow++;
  if(frameCost.n<90)return;
- if(frameCost.slow>45){lowRes=true;resize();console.info('[Aethoria] drawing at 1× pixel density to keep the frame rate up');}
+ if(frameCost.slow>45&&GFX.on){GFX.cap=GFX.LEVELS.indexOf(GFX.q)-1;resize();console.info('[Aethoria] graphics quality lowered to '+GFX.LEVELS[GFX.cap]+' to keep the frame rate up');}
+ else if(frameCost.slow>45){lowRes=true;resize();console.info('[Aethoria] drawing at 1× pixel density to keep the frame rate up');}
  frameCost.n=frameCost.slow=0;
 }
 /* ================= minimap ================= */
@@ -7274,7 +7607,8 @@ const GameSerializer={
   resetWorld(p.diff);
   const M=p.map,n=saveMapSize(p);setMapSize(n);   // the map first: its size, terrain and landmarks
   if(M){ttype.set(unpackNibbles(M.terrain,n*n));
-   state.map={seed:M.seed,layout:M.layout,size:M.size,density:M.density,starts:M.starts.map(s=>[...s]),marks:M.marks.map(m=>({...m}))};}
+   state.map={seed:M.seed,layout:M.layout,size:M.size,density:M.density,starts:M.starts.map(s=>[...s]),marks:M.marks.map(m=>({...m}))};
+   if(M.gen===GEN_VERSION&&M.seed)state.map.relief=generateWorld(M).relief;}   // the heights follow from the seed; a map from another generator paints flatter
   else{classicTiles(ttype,n);state.map={...MAP_DEFAULT,seed:'',starts:[[13,13],[50,50]],marks:[]};}   // a save from before map seeds
   blockTerrain();renderTerrain();
   state.time=p.time;state.score=p.score;state.startHigh=p.startHigh||0;
@@ -8455,7 +8789,7 @@ function loop(ts){
  update(Math.min(.05,realDt));
  if(Game.phase!=='playing')return;             // the game may have just ended
  Game.tick(realDt);
- render();watchFrameCost(renderStats.ms);
+ render();watchFrameCost(renderStats.ms,realDt);
 }
 
 /* ================= title panorama ================= */
@@ -8573,7 +8907,7 @@ function start(settingsLoad){
    Ferry,GEN_VERSION,get NAV(){return NAV;},regionsOf,dockWater,regionOf,acrossWater,landNear,nearestSail,orderBoard,unloadAt,resumeOrder,slotsOf,cargoSlots,capacityOf,
    nearestDepot,nearestRes,orderGather,orderDeposit,orderBuild,dockSides,separateShips,FERRY,nearestFree,entityStats,aiNavy,aiSeas,WSPR,GSPR,TSPR,get inflEdges(){return inflEdges;},
    get fires(){return state.fires;},
-   ZOOM,renderStats,ENV,windAt,get shoreFoam(){return shoreFoam;},get meadow(){return meadow;},renderMM,applyUiScale,autoUiScale,applyTouchMode,openCtxMenu,closeCtx,unitAt,resAt,selectSameType,
+   GFX,SKY,lit,erode,get groundMaps(){return groundMaps;},ZOOM,renderStats,ENV,windAt,get shoreFoam(){return shoreFoam;},get meadow(){return meadow;},renderMM,applyUiScale,autoUiScale,applyTouchMode,openCtxMenu,closeCtx,unitAt,resAt,selectSameType,
    touch,mouse,drag,pickPad,mmZoomTo,showTip,hideTip,cameraPrefs,watchFrameCost,get lowRes(){return lowRes;},get isTouchUI(){return isTouchUI;},get DPR(){return DPR;},get vw(){return vw;},get vh(){return vh;}};
  requestAnimationFrame(loop);
 }
